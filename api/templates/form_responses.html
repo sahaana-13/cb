@@ -1,0 +1,472 @@
+{% extends "base.html" %}
+
+{% block title %}Responses - {{ form.form_title }}{% endblock %}
+
+{% block page_title %}📊 Form Responses{% endblock %}
+
+{% block topbar_actions %}
+<div style="display: flex; gap: 12px; align-items: center;">
+    <a href="/admin/forms/{{ form.id }}/builder" class="btn btn-secondary btn-sm">✏️ Edit Form</a>
+    <a href="/admin/forms" class="btn btn-primary btn-sm">← Back to Forms</a>
+</div>
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .form-info-header {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+        color: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 24px;
+    }
+
+    .form-info-header h2 {
+        font-size: 1.5rem;
+        margin-bottom: 8px;
+    }
+
+    .form-info-header p {
+        opacity: 0.9;
+        margin-bottom: 16px;
+    }
+
+    .stats-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 16px;
+    }
+
+    .stat-item {
+        background: rgba(255,255,255,0.15);
+        border-radius: 10px;
+        padding: 16px;
+        text-align: center;
+    }
+
+    .stat-item .value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+
+    .stat-item .label {
+        font-size: 0.85rem;
+        opacity: 0.9;
+    }
+
+    .responses-table {
+        overflow-x: auto;
+    }
+
+    .table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .table th {
+        background: var(--gray-50);
+        padding: 14px 16px;
+        text-align: left;
+        font-weight: 600;
+        color: var(--gray-700);
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border-bottom: 2px solid var(--gray-200);
+    }
+
+    .table td {
+        padding: 16px;
+        border-bottom: 1px solid var(--gray-200);
+        color: var(--gray-700);
+        vertical-align: middle;
+    }
+
+    .table tbody tr:hover {
+        background: var(--gray-50);
+    }
+
+    .user-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .user-name {
+        font-weight: 600;
+        color: var(--gray-800);
+    }
+
+    .user-email {
+        font-size: 0.8rem;
+        color: var(--gray-500);
+    }
+
+    .response-data {
+        max-width: 300px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 0.9rem;
+        color: var(--gray-600);
+    }
+
+    .attendance-badge {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+
+    .attendance-badge.attended {
+        background: rgba(16, 185, 129, 0.1);
+        color: var(--success);
+    }
+
+    .attendance-badge.pending {
+        background: rgba(245, 158, 11, 0.1);
+        color: var(--warning);
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--gray-500);
+    }
+
+    .empty-state .icon {
+        font-size: 4rem;
+        margin-bottom: 16px;
+        opacity: 0.5;
+    }
+
+    .empty-state h3 {
+        font-size: 1.25rem;
+        margin-bottom: 8px;
+        color: var(--gray-700);
+    }
+
+    /* Modal */
+    .modal {
+        display: none;
+        position: fixed;
+        z-index: 1000;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        animation: fadeIn 0.2s ease;
+    }
+
+    .modal-content {
+        background: white;
+        margin: 10% auto;
+        padding: 0;
+        border-radius: 16px;
+        width: 90%;
+        max-width: 500px;
+        animation: slideUp 0.3s ease;
+    }
+
+    .modal-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--gray-800);
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: var(--gray-500);
+    }
+
+    .modal-body {
+        padding: 24px;
+        color: var(--gray-600);
+        line-height: 1.6;
+    }
+
+    .modal-footer {
+        padding: 16px 24px;
+        border-top: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+        from { transform: translateY(30px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+
+    .response-detail-modal .modal-content {
+        max-width: 700px;
+    }
+
+    .response-detail-list {
+        max-height: 400px;
+        overflow-y: auto;
+    }
+
+    .response-detail-item {
+        padding: 12px 0;
+        border-bottom: 1px solid var(--gray-200);
+    }
+
+    .response-detail-item:last-child {
+        border-bottom: none;
+    }
+
+    .response-detail-label {
+        font-weight: 600;
+        color: var(--gray-700);
+        margin-bottom: 4px;
+        font-size: 0.9rem;
+    }
+
+    .response-detail-value {
+        color: var(--gray-600);
+        font-size: 0.95rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Form Info Header -->
+<div class="form-info-header">
+    <h2>{{ form.form_title }}</h2>
+    <p>{{ form.description or "No description provided" }}</p>
+    
+    <div class="stats-row">
+        <div class="stat-item">
+            <div class="value">{{ response_count }}</div>
+            <div class="label">Total Responses</div>
+        </div>
+        {% if form.max_capacity %}
+        <div class="stat-item">
+            <div class="value">{{ form.max_capacity }}</div>
+            <div class="label">Max Capacity</div>
+        </div>
+        <div class="stat-item">
+            <div class="value">{{ form.max_capacity - response_count }}</div>
+            <div class="label">Slots Left</div>
+        </div>
+        {% endif %}
+        <div class="stat-item">
+            <div class="value">{{ attended_count }}</div>
+            <div class="label">Attended</div>
+        </div>
+        <div class="stat-item">
+            <div class="value">
+                {% if form.is_active %}✅{% else %}❌{% endif %}
+            </div>
+            <div class="label">{{ 'Active' if form.is_active else 'Closed' }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Responses Table -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">📝 All Responses ({{ response_count }})</h2>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        {% if responses %}
+        <div class="responses-table">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>User</th>
+                        <th>Reg No</th>
+                        <th>Submitted</th>
+                        <th>Attendance</th>
+                        <th>Responses</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for response in responses %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td>
+                            <div class="user-cell">
+                                <span class="user-name">{{ response.user_name or 'N/A' }}</span>
+                                <span class="user-email">{{ response.user_email or 'N/A' }}</span>
+                            </div>
+                        </td>
+                        <td>{{ response.user_reg_no or 'N/A' }}</td>
+                        <td style="font-size: 0.9rem; color: var(--gray-500);">
+                            {{ response.submitted_at.strftime('%b %d, %H:%M') if response.submitted_at else 'N/A' }}
+                        </td>
+                        <td>
+                            {% if response.attended %}
+                            <span class="attendance-badge attended">✓ Attended</span>
+                            {% else %}
+                            <span class="attendance-badge pending">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <button class="btn btn-secondary btn-sm" onclick="viewResponse({{ response.id }}, '{{ response.user_name | replace("'", "\\'") }}')">
+                                👁️ View
+                            </button>
+                        </td>
+                        <td>
+                            <button class="btn btn-danger btn-sm" onclick="confirmDelete({{ response.id }}, '{{ response.user_name | replace("'", "\\'") }}')">
+                                🗑️
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="icon">📝</div>
+            <h3>No Responses Yet</h3>
+            <p>This form hasn't received any submissions yet.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- View Response Modal -->
+<div id="viewResponseModal" class="modal response-detail-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">📋 Response Details</h2>
+            <button class="modal-close" onclick="closeViewModal()">×</button>
+        </div>
+        <div class="modal-body">
+            <h4 id="responseUserName" style="margin-bottom: 16px; color: var(--gray-800);"></h4>
+            <div id="responseDetails" class="response-detail-list">
+                Loading...
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeViewModal()">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">⚠️ Confirm Deletion</h2>
+            <button class="modal-close" onclick="closeDeleteModal()">×</button>
+        </div>
+        <div class="modal-body">
+            <p>Are you sure you want to delete the response from <strong id="deleteName"></strong>?</p>
+            <p style="color: var(--danger); margin-top: 12px; font-size: 0.9rem;">This action cannot be undone.</p>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+            <button class="btn btn-danger" onclick="deleteResponse()">Delete</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const formId = {{ form.id }};
+    let deleteResponseId = null;
+
+    // Store responses data for quick access
+    const responsesData = {
+        {% for response in responses %}
+        {{ response.id }}: {{ response.responses | tojson | safe if response.responses else '{}' }},
+        {% endfor %}
+    };
+
+    function viewResponse(responseId, userName) {
+        document.getElementById('responseUserName').textContent = `Responses from ${userName}`;
+        
+        const data = responsesData[responseId] || {};
+        const detailsDiv = document.getElementById('responseDetails');
+        
+        if (Object.keys(data).length === 0) {
+            detailsDiv.innerHTML = '<p style="color: var(--gray-500);">No response data available.</p>';
+        } else {
+            let html = '';
+            for (const [key, value] of Object.entries(data)) {
+                html += `
+                    <div class="response-detail-item">
+                        <div class="response-detail-label">${key}</div>
+                        <div class="response-detail-value">${value || 'N/A'}</div>
+                    </div>
+                `;
+            }
+            detailsDiv.innerHTML = html;
+        }
+        
+        document.getElementById('viewResponseModal').style.display = 'block';
+    }
+
+    function closeViewModal() {
+        document.getElementById('viewResponseModal').style.display = 'none';
+    }
+
+    function confirmDelete(responseId, userName) {
+        deleteResponseId = responseId;
+        document.getElementById('deleteName').textContent = userName;
+        document.getElementById('deleteModal').style.display = 'block';
+    }
+
+    function closeDeleteModal() {
+        document.getElementById('deleteModal').style.display = 'none';
+        deleteResponseId = null;
+    }
+
+    async function deleteResponse() {
+        if (!deleteResponseId) return;
+
+        try {
+            const response = await fetch(`/forms/${formId}/responses/${deleteResponseId}`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include'
+            });
+
+            if (response.ok) {
+                window.location.reload();
+            } else {
+                const error = await response.json();
+                alert('Failed to delete: ' + (error.detail || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        } finally {
+            closeDeleteModal();
+        }
+    }
+
+    window.onclick = function(event) {
+        if (event.target === document.getElementById('deleteModal')) {
+            closeDeleteModal();
+        }
+        if (event.target === document.getElementById('viewResponseModal')) {
+            closeViewModal();
+        }
+    }
+</script>
+{% endblock %}

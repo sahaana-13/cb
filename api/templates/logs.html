@@ -1,0 +1,545 @@
+{% extends "base.html" %}
+
+{% block title %}Logs - Campus Life Admin{% endblock %}
+
+{% block page_title %}📜 Application Logs{% endblock %}
+
+{% block topbar_actions %}
+<div style="display: flex; gap: 12px; align-items: center;">
+    <select id="levelFilter" class="filter-select" onchange="applyFilter()">
+        <option value="all" {% if level == 'all' %}selected{% endif %}>All Levels</option>
+        <option value="error" {% if level == 'error' %}selected{% endif %}>❌ Errors</option>
+        <option value="warning" {% if level == 'warning' %}selected{% endif %}>⚠️ Warnings</option>
+        <option value="info" {% if level == 'info' %}selected{% endif %}>ℹ️ Info</option>
+    </select>
+    <select id="lineCount" class="filter-select" onchange="applyFilter()">
+        <option value="100" {% if lines == 100 %}selected{% endif %}>Last 100</option>
+        <option value="200" {% if lines == 200 %}selected{% endif %}>Last 200</option>
+        <option value="500" {% if lines == 500 %}selected{% endif %}>Last 500</option>
+        <option value="1000" {% if lines == 1000 %}selected{% endif %}>Last 1000</option>
+    </select>
+    <button class="btn btn-secondary btn-sm" onclick="refreshLogs()">🔄 Refresh</button>
+    <button class="btn btn-primary btn-sm" id="autoRefreshBtn" onclick="toggleAutoRefresh()">▶️ Auto</button>
+</div>
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .filter-select {
+        padding: 8px 16px;
+        border: 1px solid var(--gray-300);
+        border-radius: 8px;
+        background: white;
+        font-size: 0.875rem;
+        cursor: pointer;
+    }
+
+    .log-container {
+        background: var(--gray-900);
+        border-radius: 12px;
+        padding: 20px;
+        overflow-x: auto;
+        max-height: calc(100vh - 280px);
+        overflow-y: auto;
+    }
+
+    .log-content {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+        font-size: 13px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        color: var(--gray-300);
+    }
+
+    .log-line {
+        display: block;
+        padding: 4px 8px;
+        margin: 2px 0;
+        border-radius: 4px;
+        transition: background 0.2s;
+    }
+
+    .log-line.error { 
+        color: #ff6b6b; 
+        cursor: pointer;
+        background: rgba(255, 107, 107, 0.1);
+    }
+    .log-line.error:hover {
+        background: rgba(255, 107, 107, 0.2);
+    }
+    .log-line.warning { 
+        color: #ffd93d; 
+        cursor: pointer;
+        background: rgba(255, 217, 61, 0.1);
+    }
+    .log-line.warning:hover {
+        background: rgba(255, 217, 61, 0.2);
+    }
+    .log-line.info { color: #6bcb77; }
+    .log-line.request { color: #4d96ff; }
+    .log-line.response { color: #a78bfa; }
+    .log-line.traceback {
+        color: #ff9999;
+        padding-left: 20px;
+        font-size: 12px;
+        border-left: 2px solid #ff6b6b;
+        margin-left: 8px;
+        background: rgba(255, 107, 107, 0.05);
+    }
+
+    .log-status {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 16px;
+        padding: 12px 16px;
+        background: var(--gray-50);
+        border-radius: 8px;
+        font-size: 0.85rem;
+        color: var(--gray-600);
+    }
+
+    .auto-active {
+        color: var(--success);
+        font-weight: 600;
+    }
+
+    .legend {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+        padding: 12px 16px;
+        background: white;
+        border-radius: 8px;
+        font-size: 0.8rem;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .legend-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+    }
+
+    .legend-dot.error { background: #ff6b6b; }
+    .legend-dot.warning { background: #ffd93d; }
+    .legend-dot.info { background: #6bcb77; }
+    .legend-dot.request { background: #4d96ff; }
+    .legend-dot.response { background: #a78bfa; }
+
+    /* Error Detail Modal */
+    .error-modal {
+        display: none;
+        position: fixed;
+        z-index: 1000;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.7);
+        animation: fadeIn 0.2s ease;
+    }
+
+    .error-modal-content {
+        background: var(--gray-900);
+        margin: 3% auto;
+        padding: 0;
+        border-radius: 16px;
+        width: 95%;
+        max-width: 1200px;
+        max-height: 90vh;
+        overflow: hidden;
+        animation: slideUp 0.3s ease;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .error-modal-header {
+        padding: 20px 24px;
+        background: linear-gradient(135deg, #ff6b6b 0%, #ee5a5a 100%);
+        color: white;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .error-modal-title {
+        font-size: 1.1rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .error-modal-close {
+        background: rgba(255,255,255,0.2);
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: white;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .error-modal-close:hover {
+        background: rgba(255,255,255,0.3);
+    }
+
+    .error-modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .error-summary {
+        background: rgba(255, 107, 107, 0.1);
+        border: 1px solid rgba(255, 107, 107, 0.3);
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 20px;
+    }
+
+    .error-summary-row {
+        display: flex;
+        margin-bottom: 8px;
+    }
+
+    .error-summary-row:last-child {
+        margin-bottom: 0;
+    }
+
+    .error-summary-label {
+        color: #ff9999;
+        width: 100px;
+        font-weight: 600;
+        font-size: 0.85rem;
+    }
+
+    .error-summary-value {
+        color: #ffcccc;
+        flex: 1;
+        font-family: 'Monaco', 'Menlo', monospace;
+        font-size: 0.9rem;
+    }
+
+    .traceback-container {
+        background: #1a1a2e;
+        border-radius: 8px;
+        padding: 20px;
+        overflow-x: auto;
+    }
+
+    .traceback-title {
+        color: #ff6b6b;
+        font-weight: 600;
+        margin-bottom: 16px;
+        font-size: 0.95rem;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .traceback-content {
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #e0e0e0;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+    }
+
+    .traceback-content .file-line {
+        color: #4d96ff;
+    }
+
+    .traceback-content .error-line {
+        color: #ff6b6b;
+        font-weight: 600;
+    }
+
+    .copy-btn {
+        background: rgba(255,255,255,0.1);
+        border: 1px solid rgba(255,255,255,0.2);
+        color: white;
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.85rem;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .copy-btn:hover {
+        background: rgba(255,255,255,0.2);
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+        from { transform: translateY(30px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+
+    .tip-bar {
+        background: rgba(99, 102, 241, 0.1);
+        border: 1px solid rgba(99, 102, 241, 0.3);
+        border-radius: 8px;
+        padding: 10px 16px;
+        margin-bottom: 16px;
+        font-size: 0.85rem;
+        color: var(--gray-600);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .tip-bar strong {
+        color: var(--primary);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Tip -->
+<div class="tip-bar">
+    💡 <strong>Tip:</strong> Click on any error or warning line to see the full traceback details
+</div>
+
+<!-- Legend -->
+<div class="legend">
+    <div class="legend-item"><span class="legend-dot error"></span> Errors (clickable)</div>
+    <div class="legend-item"><span class="legend-dot warning"></span> Warnings (clickable)</div>
+    <div class="legend-item"><span class="legend-dot info"></span> Info</div>
+    <div class="legend-item"><span class="legend-dot request"></span> Requests</div>
+    <div class="legend-item"><span class="legend-dot response"></span> Responses</div>
+</div>
+
+<!-- Log Output -->
+<div class="card">
+    <div class="log-container">
+        <pre class="log-content" id="logContent">{{ logs_html | safe }}</pre>
+    </div>
+</div>
+
+<!-- Status Bar -->
+<div class="log-status">
+    <span id="autoRefreshStatus">Auto-refresh: OFF</span>
+    <span>Last updated: <strong id="lastUpdate">{{ timestamp }}</strong></span>
+</div>
+
+<!-- Error Detail Modal -->
+<div id="errorModal" class="error-modal">
+    <div class="error-modal-content">
+        <div class="error-modal-header">
+            <div class="error-modal-title">
+                <span>❌</span>
+                <span>Error Details</span>
+            </div>
+            <button class="error-modal-close" onclick="closeErrorModal()">×</button>
+        </div>
+        <div class="error-modal-body">
+            <div class="error-summary">
+                <div class="error-summary-row">
+                    <span class="error-summary-label">Timestamp:</span>
+                    <span class="error-summary-value" id="errorTimestamp"></span>
+                </div>
+                <div class="error-summary-row">
+                    <span class="error-summary-label">Level:</span>
+                    <span class="error-summary-value" id="errorLevel"></span>
+                </div>
+                <div class="error-summary-row">
+                    <span class="error-summary-label">Endpoint:</span>
+                    <span class="error-summary-value" id="errorEndpoint"></span>
+                </div>
+                <div class="error-summary-row">
+                    <span class="error-summary-label">Message:</span>
+                    <span class="error-summary-value" id="errorMessage"></span>
+                </div>
+            </div>
+            
+            <div class="traceback-container">
+                <div class="traceback-title">
+                    📋 Full Traceback
+                    <button class="copy-btn" onclick="copyTraceback()" style="margin-left: auto;">
+                        📋 Copy
+                    </button>
+                </div>
+                <pre class="traceback-content" id="errorTraceback">Loading...</pre>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let autoRefreshInterval = null;
+    let currentErrorData = null;
+
+    function applyFilter() {
+        const level = document.getElementById('levelFilter').value;
+        const lines = document.getElementById('lineCount').value;
+        window.location.href = `/admin/logs?lines=${lines}&level=${level}`;
+    }
+
+    function refreshLogs() {
+        const level = document.getElementById('levelFilter').value;
+        const lines = document.getElementById('lineCount').value;
+
+        fetch(`/admin/logs/api?lines=${lines}&level=${level}`)
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('logContent').innerHTML = data.logs;
+                document.getElementById('lastUpdate').textContent = data.timestamp;
+                attachClickHandlers();
+                const container = document.querySelector('.log-container');
+                container.scrollTop = container.scrollHeight;
+            })
+            .catch(err => console.error('Failed to refresh logs:', err));
+    }
+
+    function toggleAutoRefresh() {
+        const btn = document.getElementById('autoRefreshBtn');
+        const status = document.getElementById('autoRefreshStatus');
+
+        if (autoRefreshInterval) {
+            clearInterval(autoRefreshInterval);
+            autoRefreshInterval = null;
+            btn.textContent = '▶️ Auto';
+            btn.classList.remove('btn-danger');
+            btn.classList.add('btn-primary');
+            status.textContent = 'Auto-refresh: OFF';
+            status.classList.remove('auto-active');
+        } else {
+            autoRefreshInterval = setInterval(refreshLogs, 3000);
+            btn.textContent = '⏸️ Stop';
+            btn.classList.remove('btn-primary');
+            btn.classList.add('btn-danger');
+            status.textContent = 'Auto-refresh: ON (3s)';
+            status.classList.add('auto-active');
+        }
+    }
+
+    function attachClickHandlers() {
+        document.querySelectorAll('.log-line.error, .log-line.warning').forEach(line => {
+            line.onclick = function() {
+                showErrorDetails(this);
+            };
+        });
+    }
+
+    function showErrorDetails(element) {
+        const logText = element.textContent;
+        
+        // Parse the log line
+        const timestampMatch = logText.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/);
+        const levelMatch = logText.match(/\| (ERROR|WARNING|INFO)\s+\|/);
+        const endpointMatch = logText.match(/\| (GET|POST|PUT|DELETE|PATCH) ([^\s|]+)/);
+        const errorMatch = logText.match(/Error: (.+?)(\s*\||\s*$)/);
+        
+        document.getElementById('errorTimestamp').textContent = timestampMatch ? timestampMatch[1] : 'N/A';
+        document.getElementById('errorLevel').textContent = levelMatch ? levelMatch[1] : 'N/A';
+        document.getElementById('errorEndpoint').textContent = endpointMatch ? `${endpointMatch[1]} ${endpointMatch[2]}` : 'N/A';
+        document.getElementById('errorMessage').textContent = errorMatch ? errorMatch[1] : logText;
+        
+        // Look for associated traceback
+        let traceback = 'No traceback available for this log entry.\n\nFull log line:\n' + logText;
+        
+        // Check if next siblings contain traceback info
+        let nextEl = element.nextElementSibling;
+        let tracebackLines = [];
+        
+        while (nextEl && (nextEl.classList.contains('traceback') || 
+               nextEl.textContent.includes('Traceback') ||
+               nextEl.textContent.includes('File "') ||
+               nextEl.textContent.match(/^\s+\|/) ||
+               nextEl.textContent.match(/^\s+\+/))) {
+            tracebackLines.push(nextEl.textContent);
+            nextEl = nextEl.nextElementSibling;
+        }
+        
+        if (tracebackLines.length > 0) {
+            traceback = tracebackLines.join('\n');
+        } else {
+            // Try to fetch full error from API
+            fetchFullError(logText);
+        }
+        
+        document.getElementById('errorTraceback').textContent = traceback;
+        currentErrorData = traceback;
+        
+        document.getElementById('errorModal').style.display = 'block';
+    }
+
+    async function fetchFullError(logLine) {
+        // Extract timestamp to search for full error
+        const timestampMatch = logLine.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/);
+        if (!timestampMatch) return;
+        
+        try {
+            const response = await fetch(`/admin/logs/error-detail?timestamp=${encodeURIComponent(timestampMatch[1])}`);
+            if (response.ok) {
+                const data = await response.json();
+                if (data.traceback) {
+                    document.getElementById('errorTraceback').textContent = data.traceback;
+                    currentErrorData = data.traceback;
+                }
+            }
+        } catch (e) {
+            console.log('Could not fetch full error details');
+        }
+    }
+
+    function closeErrorModal() {
+        document.getElementById('errorModal').style.display = 'none';
+    }
+
+    function copyTraceback() {
+        const text = document.getElementById('errorTraceback').textContent;
+        navigator.clipboard.writeText(text).then(() => {
+            const btn = document.querySelector('.copy-btn');
+            btn.textContent = '✓ Copied!';
+            setTimeout(() => {
+                btn.innerHTML = '📋 Copy';
+            }, 2000);
+        });
+    }
+
+    // Close modal on outside click
+    window.onclick = function(event) {
+        const modal = document.getElementById('errorModal');
+        if (event.target === modal) {
+            closeErrorModal();
+        }
+    };
+
+    // Close on Escape
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeErrorModal();
+        }
+    });
+
+    // Initialize
+    window.onload = function() {
+        const container = document.querySelector('.log-container');
+        container.scrollTop = container.scrollHeight;
+        attachClickHandlers();
+    };
+</script>
+{% endblock %}

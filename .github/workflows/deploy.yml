@@ -1,0 +1,80 @@
+name: Deploy to AWS EC2
+
+on:
+  push:
+    branches:
+      - main
+      - forms
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Deploy to EC2
+        env:
+          PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          HOST: ${{ secrets.EC2_HOST }}
+          USER: ubuntu
+        run: |
+          # Setup SSH
+          echo "$PRIVATE_KEY" > private_key.pem
+          chmod 600 private_key.pem
+          
+          # Add EC2 to known hosts
+          ssh-keyscan -H $HOST >> ~/.ssh/known_hosts
+          
+          # Deploy
+          ssh -i private_key.pem -o StrictHostKeyChecking=no $USER@$HOST << 'EOF'
+            set -e
+            
+            echo "📦 Pulling latest code..."
+            cd ~/CL-Main-Backend
+            git fetch origin
+            git reset --hard origin/${{ github.ref_name }}
+            
+            echo "🔧 Activating virtual environment..."
+            source venv/bin/activate
+            
+            echo "📚 Installing dependencies..."
+            pip install -r requirements.txt
+            
+            echo "🗃️ Running database migrations..."
+            alembic upgrade head
+            
+            echo "🔄 Restarting services..."
+            sudo systemctl restart cl-backend
+            sudo systemctl reload nginx
+            
+            echo "✅ Checking service status..."
+            sudo systemctl status cl-backend --no-pager
+            
+            echo "🎉 Deployment completed successfully!"
+          EOF
+          
+          # Cleanup
+          rm -f private_key.pem
+      
+      - name: Verify deployment
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          echo "🔍 Waiting for service to start..."
+          sleep 10
+          
+          echo "🌐 Testing health endpoint..."
+          curl -f http://$HOST/health || echo "⚠️ Health check failed"
+      
+      - name: Send notification
+        if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "✅ Deployment successful for branch ${{ github.ref_name }}"
+          else
+            echo "❌ Deployment failed for branch ${{ github.ref_name }}"
+          fi

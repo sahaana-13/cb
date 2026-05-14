@@ -1,0 +1,489 @@
+{% extends "base.html" %}
+
+{% block title %}Forms Management - Campus Life Admin{% endblock %}
+
+{% block page_title %}📋 Forms Management{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn btn-primary" onclick="openCreateModal()">+ Create Form</button>
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .modal {
+        display: none;
+        position: fixed;
+        z-index: 1000;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0,0,0,0.5);
+        overflow-y: auto;
+        backdrop-filter: blur(4px);
+    }
+
+    .modal-content {
+        background: white;
+        margin: 40px auto;
+        padding: 0;
+        border-radius: 16px;
+        width: 90%;
+        max-width: 600px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+    }
+
+    .modal-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-header h3 {
+        font-size: 1.25rem;
+        font-weight: 600;
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: var(--gray-400);
+        padding: 4px;
+    }
+
+    .modal-close:hover { color: var(--gray-600); }
+
+    .modal-body {
+        padding: 24px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--gray-700);
+        margin-bottom: 6px;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 10px 14px;
+        border: 1px solid var(--gray-300);
+        border-radius: 8px;
+        font-size: 0.95rem;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+    }
+
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+
+    .form-section {
+        background: var(--gray-50);
+        padding: 16px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+    }
+
+    .form-section h4 {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--primary);
+        margin-bottom: 16px;
+    }
+
+    .checkbox-group {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px;
+        background: white;
+        border-radius: 8px;
+        border: 1px solid var(--gray-200);
+    }
+
+    .checkbox-group input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        margin-top: 2px;
+    }
+
+    .checkbox-label {
+        flex: 1;
+    }
+
+    .checkbox-label strong {
+        display: block;
+        font-size: 0.9rem;
+        margin-bottom: 2px;
+    }
+
+    .checkbox-label small {
+        color: var(--gray-500);
+        font-size: 0.8rem;
+    }
+
+    .modal-footer {
+        padding: 16px 24px;
+        border-top: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+
+    .action-btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .status-active {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-inactive {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .capacity-badge {
+        background: var(--gray-100);
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 500;
+    }
+
+    .capacity-badge.warning {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .capacity-badge.full {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .qr-icon {
+        color: var(--success);
+    }
+
+    .form-meta {
+        font-size: 0.8rem;
+        color: var(--gray-500);
+    }
+
+    .default-fields {
+        font-size: 0.85rem;
+        color: var(--gray-600);
+        line-height: 1.8;
+    }
+
+    .default-fields span {
+        display: inline-block;
+        background: var(--gray-100);
+        padding: 2px 8px;
+        border-radius: 4px;
+        margin: 2px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">All Forms</h2>
+        <span class="badge badge-info">{{ forms|length }} forms</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        {% if forms %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Form</th>
+                    <th>Event Details</th>
+                    <th>Capacity</th>
+                    <th>Responses</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for form in forms %}
+                <tr>
+                    <td>
+                        <div style="font-weight: 600;">
+                            {{ form.form_title }}
+                            {% if form.send_qr %}<span class="qr-icon" title="QR codes enabled">🎫</span>{% endif %}
+                        </div>
+                        <div class="form-meta">{{ form.event_name or "No linked event" }}</div>
+                    </td>
+                    <td>
+                        {% if form.event_date or form.event_venue %}
+                        <div class="form-meta">
+                            {% if form.event_date %}📅 {{ form.event_date.strftime("%b %d, %Y %H:%M") }}{% endif %}
+                            {% if form.event_venue %}<br>📍 {{ form.event_venue }}{% endif %}
+                        </div>
+                        {% else %}
+                        <span class="form-meta">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if form.max_capacity %}
+                            {% set percentage = (form.response_count / form.max_capacity * 100)|int %}
+                            <span class="capacity-badge {% if percentage >= 100 %}full{% elif percentage >= 80 %}warning{% endif %}">
+                                {{ form.response_count }}/{{ form.max_capacity }}
+                            </span>
+                        {% else %}
+                        <span class="form-meta">Unlimited</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge badge-info">{{ form.response_count }}</span>
+                    </td>
+                    <td>
+                        {% if form.is_active %}
+                        <span class="status-badge status-active">● Active</span>
+                        {% else %}
+                        <span class="status-badge status-inactive">● Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="action-btns">
+                            <a href="/admin/forms/{{ form.id }}/builder" class="btn btn-primary btn-sm">🔧 Builder</a>
+                            <a href="/admin/forms/{{ form.id }}" class="btn btn-secondary btn-sm">📊 Responses</a>
+                            <button onclick="toggleFormStatus({{ form.id }})" class="btn btn-secondary btn-sm">
+                                {{ '🔴' if form.is_active else '🟢' }}
+                            </button>
+                            <button onclick="deleteForm({{ form.id }})" class="btn btn-danger btn-sm">🗑️</button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">📋</div>
+            <p>No forms created yet</p>
+            <button class="btn btn-primary" onclick="openCreateModal()">Create Your First Form</button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Create Form Modal -->
+<div id="createFormModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Create New Form</h3>
+            <button class="modal-close" onclick="closeCreateModal()">&times;</button>
+        </div>
+        <form id="createFormForm">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="form_title">Form Title *</label>
+                    <input type="text" id="form_title" name="form_title" class="form-control" required placeholder="e.g., Event Registration Form">
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description" name="description" class="form-control" rows="2" placeholder="Brief description of the form"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="event_id">Link to Event (Optional)</label>
+                    <select id="event_id" name="event_id" class="form-control">
+                        <option value="">No Event</option>
+                        {% for event in events %}
+                        <option value="{{ event.event_id }}">{{ event.event_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-section">
+                    <h4>📅 Event Details</h4>
+                    <div class="form-row">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="event_date">Date</label>
+                            <input type="date" id="event_date" name="event_date" class="form-control">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="event_time">Time</label>
+                            <input type="time" id="event_time" name="event_time" class="form-control">
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-top: 16px; margin-bottom: 0;">
+                        <label for="event_venue">Venue</label>
+                        <input type="text" id="event_venue" name="event_venue" class="form-control" placeholder="e.g., Main Auditorium">
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h4>⚙️ Settings</h4>
+                    <div class="form-group">
+                        <label for="max_capacity">Maximum Capacity</label>
+                        <input type="number" id="max_capacity" name="max_capacity" class="form-control" min="1" placeholder="Leave empty for unlimited">
+                    </div>
+
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="send_qr" name="send_qr">
+                        <div class="checkbox-label">
+                            <strong>🎫 Send QR Code via Email</strong>
+                            <small>Users will receive an encrypted QR code after registration</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section" style="margin-bottom: 0;">
+                    <h4>📝 Default Fields</h4>
+                    <div class="default-fields">
+                        <span>Name</span>
+                        <span>Regno</span>
+                        <span>Year</span>
+                        <span>Department</span>
+                        <span>Section</span>
+                        <span>Phone</span>
+                        <span>Email</span>
+                    </div>
+                    <small style="display: block; margin-top: 8px; color: var(--gray-500);">You can customize fields in the Form Builder after creation</small>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeCreateModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Form</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function openCreateModal() {
+        document.getElementById('createFormModal').style.display = 'block';
+    }
+
+    function closeCreateModal() {
+        document.getElementById('createFormModal').style.display = 'none';
+        document.getElementById('createFormForm').reset();
+    }
+
+    document.getElementById('createFormForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const formData = new FormData(e.target);
+
+        let eventDateTime = null;
+        const eventDate = formData.get('event_date');
+        const eventTime = formData.get('event_time');
+
+        if (eventDate) {
+            eventDateTime = eventTime ? `${eventDate}T${eventTime}:00` : `${eventDate}T00:00:00`;
+        }
+
+        const data = {
+            form_title: formData.get('form_title'),
+            description: formData.get('description') || null,
+            created_by: 'admin',
+            event_id: formData.get('event_id') ? parseInt(formData.get('event_id')) : null,
+            event_date: eventDateTime,
+            event_venue: formData.get('event_venue') || null,
+            max_capacity: formData.get('max_capacity') ? parseInt(formData.get('max_capacity')) : null,
+            send_qr: document.getElementById('send_qr').checked,
+            fields: []
+        };
+
+        try {
+            const response = await fetch('/forms/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify(data)
+            });
+
+            if (response.ok) {
+                location.reload();
+            } else {
+                const error = await response.json();
+                alert('Error: ' + (error.detail || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    });
+
+    async function deleteForm(formId) {
+        if (confirm('Are you sure you want to delete this form? This action cannot be undone.')) {
+            try {
+                const response = await fetch(`/forms/${formId}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+
+                if (response.ok) {
+                    location.reload();
+                } else {
+                    alert('Error deleting form');
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+    }
+
+    async function toggleFormStatus(formId) {
+        try {
+            const response = await fetch(`/forms/${formId}/toggle-status`, {
+                method: 'POST',
+                credentials: 'include'
+            });
+
+            if (response.ok) {
+                location.reload();
+            } else {
+                alert('Error updating form status');
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    }
+
+    window.onclick = function(event) {
+        const modal = document.getElementById('createFormModal');
+        if (event.target === modal) {
+            closeCreateModal();
+        }
+    }
+</script>
+{% endblock %}

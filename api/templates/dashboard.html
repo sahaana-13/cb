@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Campus Life Admin{% endblock %}
+
+{% block page_title %}📊 Dashboard{% endblock %}
+
+{% block content %}
+<!-- Statistics Cards -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon purple">👥</div>
+        <div class="stat-info">
+            <h3>{{ user_count }}</h3>
+            <p>Total Users</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon green">📋</div>
+        <div class="stat-info">
+            <h3>{{ form_count }}</h3>
+            <p>Total Forms</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon blue">📝</div>
+        <div class="stat-info">
+            <h3>{{ form_response_count }}</h3>
+            <p>Form Responses</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">🎉</div>
+        <div class="stat-info">
+            <h3>{{ event_count }}</h3>
+            <p>Total Events</p>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Forms & Recent Form Responses -->
+<div class="grid-2">
+    <!-- Recent Forms -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">📋 Recent Forms</h2>
+            <a href="/admin/forms" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        <div class="card-body" style="padding: 0;">
+            {% if recent_forms %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Form Title</th>
+                        <th>Responses</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for form in recent_forms %}
+                    <tr>
+                        <td>
+                            <a href="/admin/forms/{{ form.id }}" style="color: var(--primary); text-decoration: none; font-weight: 500;">
+                                {{ form.form_title }}
+                            </a>
+                        </td>
+                        <td><span class="badge badge-info">{{ form.response_count }}</span></td>
+                        <td>
+                            {% if form.is_active %}
+                            <span class="badge badge-success">Active</span>
+                            {% else %}
+                            <span class="badge badge-danger">Inactive</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">📋</div>
+                <p>No forms created yet</p>
+                <a href="/admin/forms/create" class="btn btn-primary">Create First Form</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Recent Form Responses -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">📝 Recent Form Submissions</h2>
+        </div>
+        <div class="card-body" style="padding: 0;">
+            {% if recent_form_responses %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Form</th>
+                        <th>Submitted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for response in recent_form_responses %}
+                    <tr>
+                        <td>
+                            <div style="font-weight: 500;">{{ response.user_name }}</div>
+                            <div style="font-size: 0.75rem; color: var(--gray-500);">{{ response.user_email }}</div>
+                        </td>
+                        <td style="font-size: 0.9rem;">{{ response.form_title }}</td>
+                        <td style="color: var(--gray-500); font-size: 0.85rem;">
+                            {{ response.submitted_at.strftime("%b %d, %H:%M") if response.submitted_at else "N/A" }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">📝</div>
+                <p>No form submissions yet</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Form Analytics -->
+<div class="card" style="margin-top: 24px;">
+    <div class="card-header">
+        <h2 class="card-title">📈 Form Analytics</h2>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        {% if forms_with_stats %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Form</th>
+                    <th>Status</th>
+                    <th>Responses</th>
+                    <th>Attended</th>
+                    <th>Attendance Rate</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for form in forms_with_stats %}
+                <tr>
+                    <td>
+                        <a href="/admin/forms/{{ form.id }}" style="color: var(--primary); text-decoration: none; font-weight: 500;">
+                            {{ form.form_title }}
+                        </a>
+                    </td>
+                    <td>
+                        {% if form.is_active %}
+                        <span class="badge badge-success">Active</span>
+                        {% else %}
+                        <span class="badge badge-danger">Closed</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge badge-info">{{ form.response_count }}</span></td>
+                    <td><span class="badge badge-success">{{ form.attended_count }}</span></td>
+                    <td>
+                        {% if form.response_count > 0 %}
+                        <span class="badge badge-purple">{{ ((form.attended_count / form.response_count) * 100) | round(1) }}%</span>
+                        {% else %}
+                        <span class="badge">N/A</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">📈</div>
+            <p>No form data available</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

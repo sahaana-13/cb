@@ -1,0 +1,743 @@
+{% extends "base.html" %}
+
+{% block title %}Form Builder - {{ form.form_title }}{% endblock %}
+
+{% block page_title %}📋 Form Builder{% endblock %}
+
+{% block topbar_actions %}
+<div style="display: flex; gap: 12px; align-items: center;">
+    <button class="btn btn-secondary btn-sm" onclick="openEditFormModal()">⚙️ Edit Form Info</button>
+    <a href="/admin/forms/{{ form.id }}/responses" class="btn btn-primary btn-sm">📊 View Responses</a>
+</div>
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .form-builder-grid {
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        gap: 24px;
+    }
+
+    @media (max-width: 1024px) {
+        .form-builder-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .form-info-card {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+        color: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 24px;
+    }
+
+    .form-info-card h2 {
+        font-size: 1.5rem;
+        margin-bottom: 8px;
+    }
+
+    .form-info-card p {
+        opacity: 0.9;
+        margin-bottom: 16px;
+    }
+
+    .event-details-box {
+        background: rgba(255,255,255,0.15);
+        border-radius: 8px;
+        padding: 16px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+    }
+
+    .event-detail-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.9rem;
+    }
+
+    .event-detail-item strong {
+        font-weight: 600;
+    }
+
+    /* Field Items */
+    .field-item {
+        background: white;
+        border: 1px solid var(--gray-200);
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 16px;
+        transition: all 0.2s ease;
+    }
+
+    .field-item:hover {
+        border-color: var(--primary);
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
+    }
+
+    .field-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+    }
+
+    .field-label {
+        font-weight: 600;
+        color: var(--gray-800);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .field-required {
+        color: var(--danger);
+        font-size: 0.85rem;
+    }
+
+    .field-type-badge {
+        background: var(--primary);
+        color: white;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    .field-preview input,
+    .field-preview textarea,
+    .field-preview select {
+        width: 100%;
+        padding: 10px 14px;
+        border: 1px solid var(--gray-300);
+        border-radius: 8px;
+        font-size: 0.95rem;
+        background: var(--gray-50);
+    }
+
+    .field-actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    /* Controls Panel */
+    .controls-panel {
+        position: sticky;
+        top: 100px;
+    }
+
+    .field-type-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+
+    .field-type-btn {
+        background: var(--gray-50);
+        border: 2px solid var(--gray-200);
+        padding: 16px 12px;
+        text-align: center;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        font-size: 0.85rem;
+    }
+
+    .field-type-btn:hover {
+        border-color: var(--primary);
+        background: white;
+    }
+
+    .field-type-btn.active {
+        border-color: var(--primary);
+        background: rgba(99, 102, 241, 0.1);
+        color: var(--primary);
+    }
+
+    .field-type-btn .icon {
+        font-size: 1.5rem;
+        display: block;
+        margin-bottom: 6px;
+    }
+
+    .field-form {
+        display: none;
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid var(--gray-200);
+    }
+
+    .form-group {
+        margin-bottom: 16px;
+    }
+
+    .form-group label {
+        display: block;
+        font-weight: 600;
+        color: var(--gray-700);
+        margin-bottom: 6px;
+        font-size: 0.9rem;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 10px 14px;
+        border: 1px solid var(--gray-300);
+        border-radius: 8px;
+        font-size: 0.95rem;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+    }
+
+    .checkbox-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .checkbox-group input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        cursor: pointer;
+    }
+
+    .options-container {
+        margin-top: 12px;
+    }
+
+    .option-item {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+        align-items: center;
+    }
+
+    .option-item input {
+        flex: 1;
+    }
+
+    .empty-fields {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--gray-500);
+    }
+
+    .empty-fields .icon {
+        font-size: 4rem;
+        margin-bottom: 16px;
+        opacity: 0.5;
+    }
+
+    /* Modal */
+    .modal {
+        display: none;
+        position: fixed;
+        z-index: 1000;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        animation: fadeIn 0.2s ease;
+    }
+
+    .modal-content {
+        background: white;
+        margin: 5% auto;
+        padding: 0;
+        border-radius: 16px;
+        width: 90%;
+        max-width: 600px;
+        max-height: 85vh;
+        overflow-y: auto;
+        animation: slideUp 0.3s ease;
+    }
+
+    .modal-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--gray-800);
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: var(--gray-500);
+    }
+
+    .modal-body {
+        padding: 24px;
+    }
+
+    .modal-footer {
+        padding: 16px 24px;
+        border-top: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+        from { transform: translateY(30px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Form Info Card -->
+<div class="form-info-card">
+    <h2>{{ form.form_title }}</h2>
+    <p>{{ form.description or "No description provided" }}</p>
+    
+    {% if form.event_date or form.event_venue or form.max_capacity or form.send_qr %}
+    <div class="event-details-box">
+        {% if form.event_date %}
+        <div class="event-detail-item">
+            <span>📅</span>
+            <span>{{ form.event_date.strftime("%b %d, %Y • %I:%M %p") }}</span>
+        </div>
+        {% endif %}
+        {% if form.event_venue %}
+        <div class="event-detail-item">
+            <span>📍</span>
+            <span>{{ form.event_venue }}</span>
+        </div>
+        {% endif %}
+        {% if form.max_capacity %}
+        <div class="event-detail-item">
+            <span>👥</span>
+            <span>{{ form.response_count or 0 }}/{{ form.max_capacity }} registered</span>
+        </div>
+        {% endif %}
+        {% if form.send_qr %}
+        <div class="event-detail-item">
+            <span>🎫</span>
+            <span>QR Codes Enabled</span>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<div class="form-builder-grid">
+    <!-- Form Fields Preview -->
+    <div class="form-preview">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">Form Fields</h2>
+                <span class="badge badge-info">{{ form.fields | length }} fields</span>
+            </div>
+            <div class="card-body">
+                {% if form.fields %}
+                    {% for field in form.fields %}
+                    <div class="field-item" data-field-id="{{ field.id }}">
+                        <div class="field-header">
+                            <span class="field-label">
+                                {{ field.field_label }}
+                                {% if field.is_required %}
+                                <span class="field-required">*</span>
+                                {% endif %}
+                            </span>
+                            <div class="field-actions">
+                                <span class="field-type-badge">{{ field.field_type }}</span>
+                                <button class="btn btn-secondary btn-sm" onclick="editField({{ field.id }})">✏️</button>
+                                <button class="btn btn-danger btn-sm" onclick="deleteField({{ field.id }})">🗑️</button>
+                            </div>
+                        </div>
+                        <div class="field-preview">
+                            {% if field.field_type == 'text' %}
+                            <input type="text" placeholder="Enter {{ field.field_label.lower() }}" disabled>
+                            {% elif field.field_type == 'email' %}
+                            <input type="email" placeholder="Enter email address" disabled>
+                            {% elif field.field_type == 'number' %}
+                            <input type="number" placeholder="Enter number" disabled>
+                            {% elif field.field_type == 'textarea' %}
+                            <textarea rows="2" placeholder="Enter {{ field.field_label.lower() }}" disabled></textarea>
+                            {% elif field.field_type == 'dropdown' %}
+                            <select disabled>
+                                <option>Select {{ field.field_label.lower() }}</option>
+                                {% if field.options %}
+                                    {% for option in field.options %}
+                                    <option>{{ option }}</option>
+                                    {% endfor %}
+                                {% endif %}
+                            </select>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <div class="empty-fields">
+                    <div class="icon">📝</div>
+                    <h3>No Fields Yet</h3>
+                    <p>Add your first field using the panel on the right</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Field Controls -->
+    <div class="controls-panel">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title" id="formTitle">Add New Field</h2>
+            </div>
+            <div class="card-body">
+                <p style="color: var(--gray-600); margin-bottom: 16px; font-size: 0.9rem;">Select a field type:</p>
+                
+                <div class="field-type-grid">
+                    <div class="field-type-btn" data-type="text">
+                        <span class="icon">📝</span>
+                        Text
+                    </div>
+                    <div class="field-type-btn" data-type="email">
+                        <span class="icon">📧</span>
+                        Email
+                    </div>
+                    <div class="field-type-btn" data-type="number">
+                        <span class="icon">🔢</span>
+                        Number
+                    </div>
+                    <div class="field-type-btn" data-type="textarea">
+                        <span class="icon">📄</span>
+                        Long Text
+                    </div>
+                    <div class="field-type-btn" data-type="dropdown">
+                        <span class="icon">📋</span>
+                        Dropdown
+                    </div>
+                </div>
+
+                <form id="fieldForm" class="field-form">
+                    <input type="hidden" id="editingFieldId" value="">
+                    
+                    <div class="form-group">
+                        <label for="fieldLabel">Field Label</label>
+                        <input type="text" id="fieldLabel" class="form-control" placeholder="e.g., Full Name" required>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="checkbox-group">
+                            <input type="checkbox" id="isRequired">
+                            <label for="isRequired" style="margin: 0;">Required field</label>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="optionsGroup" style="display: none;">
+                        <label>Dropdown Options</label>
+                        <div class="options-container">
+                            <div class="option-item">
+                                <input type="text" class="form-control" placeholder="Option 1">
+                                <button type="button" class="btn btn-danger btn-sm" onclick="removeOption(this)">×</button>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="addOption()" style="margin-top: 8px;">+ Add Option</button>
+                    </div>
+
+                    <div style="display: flex; gap: 12px; margin-top: 20px;">
+                        <button type="submit" id="submitBtn" class="btn btn-primary" style="flex: 1;">Add Field</button>
+                        <button type="button" class="btn btn-secondary" onclick="cancelField()">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Form Modal -->
+<div id="editFormModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">⚙️ Edit Form Information</h2>
+            <button class="modal-close" onclick="closeEditFormModal()">×</button>
+        </div>
+        <form id="editFormForm">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="edit_form_title">Form Title</label>
+                    <input type="text" id="edit_form_title" class="form-control" value="{{ form.form_title }}" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit_description">Description</label>
+                    <textarea id="edit_description" class="form-control" rows="3">{{ form.description or '' }}</textarea>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div class="form-group">
+                        <label for="edit_event_date">Event Date</label>
+                        <input type="date" id="edit_event_date" class="form-control" 
+                               value="{{ form.event_date.strftime('%Y-%m-%d') if form.event_date else '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label for="edit_event_time">Event Time</label>
+                        <input type="time" id="edit_event_time" class="form-control"
+                               value="{{ form.event_date.strftime('%H:%M') if form.event_date else '' }}">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="edit_event_venue">Venue</label>
+                    <input type="text" id="edit_event_venue" class="form-control" value="{{ form.event_venue or '' }}">
+                </div>
+
+                <div class="form-group">
+                    <label for="edit_max_capacity">Max Capacity</label>
+                    <input type="number" id="edit_max_capacity" class="form-control" value="{{ form.max_capacity or '' }}">
+                </div>
+
+                <div class="form-group">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="edit_send_qr" {{ 'checked' if form.send_qr else '' }}>
+                        <label for="edit_send_qr" style="margin: 0;">Send QR codes to registrants</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeEditFormModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let selectedFieldType = null;
+
+    // Field type selection
+    document.querySelectorAll('.field-type-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.field-type-btn').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            selectedFieldType = this.dataset.type;
+            
+            document.getElementById('fieldForm').style.display = 'block';
+            
+            const optionsGroup = document.getElementById('optionsGroup');
+            optionsGroup.style.display = selectedFieldType === 'dropdown' ? 'block' : 'none';
+        });
+    });
+
+    function addOption() {
+        const container = document.querySelector('.options-container');
+        const optionCount = container.children.length + 1;
+        container.insertAdjacentHTML('beforeend', `
+            <div class="option-item">
+                <input type="text" class="form-control" placeholder="Option ${optionCount}">
+                <button type="button" class="btn btn-danger btn-sm" onclick="removeOption(this)">×</button>
+            </div>
+        `);
+    }
+
+    function removeOption(btn) {
+        btn.parentElement.remove();
+    }
+
+    function cancelField() {
+        document.getElementById('fieldForm').style.display = 'none';
+        document.querySelectorAll('.field-type-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('fieldForm').reset();
+        document.getElementById('editingFieldId').value = '';
+        document.getElementById('submitBtn').textContent = 'Add Field';
+        document.getElementById('formTitle').textContent = 'Add New Field';
+        selectedFieldType = null;
+        
+        document.querySelector('.options-container').innerHTML = `
+            <div class="option-item">
+                <input type="text" class="form-control" placeholder="Option 1">
+                <button type="button" class="btn btn-danger btn-sm" onclick="removeOption(this)">×</button>
+            </div>
+        `;
+    }
+
+    // Submit field form
+    document.getElementById('fieldForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const fieldLabel = document.getElementById('fieldLabel').value;
+        const isRequired = document.getElementById('isRequired').checked;
+        const editingFieldId = document.getElementById('editingFieldId').value;
+        
+        let options = null;
+        if (selectedFieldType === 'dropdown') {
+            options = [];
+            document.querySelectorAll('.option-item input').forEach(input => {
+                if (input.value.trim()) options.push(input.value.trim());
+            });
+            if (options.length === 0) {
+                alert('Please add at least one option');
+                return;
+            }
+        }
+        
+        const fieldData = {
+            field_label: fieldLabel,
+            field_type: selectedFieldType,
+            is_required: isRequired,
+            options: options,
+            is_default: false
+        };
+        
+        try {
+            const url = editingFieldId 
+                ? `/forms/{{ form.id }}/fields/${editingFieldId}`
+                : `/forms/{{ form.id }}/fields`;
+            const method = editingFieldId ? 'PUT' : 'POST';
+            
+            const response = await fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify(fieldData)
+            });
+            
+            if (response.ok) {
+                location.reload();
+            } else {
+                const error = await response.json();
+                alert('Error: ' + (error.detail || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    });
+
+    async function deleteField(fieldId) {
+        if (confirm('Delete this field?')) {
+            try {
+                const response = await fetch(`/forms/{{ form.id }}/fields/${fieldId}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+                if (response.ok) location.reload();
+                else alert('Error deleting field');
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+    }
+
+    async function editField(fieldId) {
+        try {
+            const response = await fetch(`/forms/{{ form.id }}/fields/${fieldId}`, { credentials: 'include' });
+            if (!response.ok) { alert('Error loading field'); return; }
+            
+            const field = await response.json();
+            
+            document.getElementById('editingFieldId').value = fieldId;
+            document.getElementById('submitBtn').textContent = 'Update Field';
+            document.getElementById('formTitle').textContent = 'Edit Field';
+            document.getElementById('fieldLabel').value = field.field_label;
+            document.getElementById('isRequired').checked = field.is_required;
+            
+            selectedFieldType = field.field_type;
+            document.querySelectorAll('.field-type-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.type === field.field_type);
+            });
+            
+            document.getElementById('fieldForm').style.display = 'block';
+            
+            const optionsGroup = document.getElementById('optionsGroup');
+            if (field.field_type === 'dropdown') {
+                optionsGroup.style.display = 'block';
+                const container = document.querySelector('.options-container');
+                container.innerHTML = '';
+                (field.options || []).forEach((option, i) => {
+                    container.insertAdjacentHTML('beforeend', `
+                        <div class="option-item">
+                            <input type="text" class="form-control" placeholder="Option ${i+1}" value="${option}">
+                            <button type="button" class="btn btn-danger btn-sm" onclick="removeOption(this)">×</button>
+                        </div>
+                    `);
+                });
+            } else {
+                optionsGroup.style.display = 'none';
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    }
+
+    function openEditFormModal() {
+        document.getElementById('editFormModal').style.display = 'block';
+    }
+
+    function closeEditFormModal() {
+        document.getElementById('editFormModal').style.display = 'none';
+    }
+
+    document.getElementById('editFormForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        let eventDateTime = null;
+        const eventDate = document.getElementById('edit_event_date').value;
+        const eventTime = document.getElementById('edit_event_time').value;
+        
+        if (eventDate) {
+            eventDateTime = eventTime ? `${eventDate}T${eventTime}:00` : `${eventDate}T00:00:00`;
+        }
+        
+        const data = {
+            form_title: document.getElementById('edit_form_title').value,
+            description: document.getElementById('edit_description').value || null,
+            event_date: eventDateTime,
+            event_venue: document.getElementById('edit_event_venue').value || null,
+            max_capacity: document.getElementById('edit_max_capacity').value ? parseInt(document.getElementById('edit_max_capacity').value) : null,
+            send_qr: document.getElementById('edit_send_qr').checked
+        };
+        
+        try {
+            const response = await fetch(`/forms/{{ form.id }}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify(data)
+            });
+            
+            if (response.ok) {
+                alert('Form updated!');
+                location.reload();
+            } else {
+                const error = await response.json();
+                alert('Error: ' + (error.detail || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    });
+
+    window.onclick = function(event) {
+        if (event.target === document.getElementById('editFormModal')) {
+            closeEditFormModal();
+        }
+    }
+</script>
+{% endblock %}
